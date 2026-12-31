@@ -1,68 +1,92 @@
-# Run C Programs on Microwatt
+# C Programs on Microwatt
 
-Microwatt is a VHDL2008-based POWER ISA 3.0 core, originally written by Anton Blanchard, supporting Linux, MicroPython, and Zephyr RTOS.
+Run bare-metal C programs on [Microwatt](https://github.com/antonblanchard/microwatt), an open-source POWER softcore, in GHDL simulation or on an FPGA. Microwatt is a VHDL-2008 core that implements the POWER ISA 3.0. Anton Blanchard originally wrote it, and it supports Linux, MicroPython and Zephyr RTOS. It is also supported in FuseSoC for quick simulation and FPGA bring-up. This repository pins the three components the workflow needs as Git submodules: a [Microwatt fork](https://github.com/Joel-Dandin/microwatt) with extra C test programs, [GHDL](https://github.com/ghdl/ghdl) and [MicroPython](https://github.com/micropython/micropython). The steps below cross-compile a C program for POWER, load it into Microwatt's RAM and run it on the simulated core.
 
-It is also supported in FuseSoC for quick simulation and FPGA bringup!
+## Demo
 
+<a href="https://asciinema.org/a/364414" target="_blank"><img src="https://asciinema.org/a/364414.svg" alt="asciinema recording of C programs running on Microwatt" /></a>
 
-# Steps
+## Contents
 
-Create a new directory
-```
-mkdir /home/$USER/uwatt
+| Path | Description |
+| --- | --- |
+| `microwatt/` | Submodule: [Joel-Dandin/microwatt](https://github.com/Joel-Dandin/microwatt), a fork of [antonblanchard/microwatt](https://github.com/antonblanchard/microwatt) |
+| `microwatt/hello_world/` | Bare-metal C programs and a `Makefile1` that builds any of them with `make FILE=<name>` |
+| `ghdl/` | Submodule: the GHDL VHDL simulator, built from source |
+| `micropython/` | Submodule: MicroPython, whose `powerpc` port runs on Microwatt |
+| `License.md` | GPL-3.0 license |
+
+### Programs in the `hello_world/` folder of the Microwatt fork
+
+| File | What it does |
+| --- | --- |
+| `hello_world.c` | The upstream Microwatt hello-world program. It prints the Microwatt logo and the HDL Git SHA, then echoes console input |
+| `joel_test.c` | Prints the running sum of squares for 1 to 10 (1, 5, 14, …, 385), then a name |
+| `siri.c` | Prints the running sum of 1 to 10, then a name |
+| `joel.c` | Prints an ASCII-art logo, then echoes characters typed on the console |
+| `joel_2.c` | Reads characters from the console and echoes them back |
+| `sneha.c` | Calls `puts` to print a few strings |
+| `joel_3.c` | Reads two numbers from the console and adds them |
+| `joel_4.c` | Reads a number from the console and prints the Fibonacci sequence up to it |
+
+## Tech stack
+
+- C99 (freestanding), cross-compiled with the Bootlin `powerpc64le-power8` glibc toolchain
+- VHDL-2008 (Microwatt) simulated with GHDL and its LLVM backend
+- MicroPython (`ports/powerpc`)
+- FuseSoC for FPGA builds (for example, Digilent Nexys A7)
+
+## Getting started
+
+These steps were written for Ubuntu (x86-64).
+
+### 1. Clone the repository with its submodules
+
+```sh
+git clone --recursive https://github.com/Joel-Dandin/C-Program-On-Microwatt.git /home/$USER/uwatt
 cd /home/$USER/uwatt
 ```
-Download PowerPC cross-toolchain
 
----
-**NOTE**
+### 2. Install the PowerPC cross-toolchain
 
-You can select powerpc64le-power8 and glibc on toolchains.bootlin.com or get the stable version as of date directly with
+> **Note:** You can select `powerpc64le-power8` and `glibc` on [toolchains.bootlin.com](https://toolchains.bootlin.com), or download the stable release directly as shown here.
 
----
-
-
-```
+```sh
 wget https://toolchains.bootlin.com/downloads/releases/toolchains/powerpc64le-power8/tarballs/powerpc64le-power8--glibc--stable-2020.02-2.tar.bz2
-
 tar -xvf powerpc64le-power8--glibc--stable-2020.02-2.tar.bz2
-
 export PATH=$PATH:/home/$USER/uwatt/powerpc64le-power8--glibc--stable-2020.02-2/bin
-
 export CROSS_COMPILE=powerpc64le-linux-
 ```
 
-Build Micropython
-```
+### 3. Build MicroPython
+
+```sh
 cd micropython/ports/powerpc
 sudo apt install make
 make -j$(nproc)
 cd ../../../
 ```
 
-Build GHDL from source
-```
+### 4. Build GHDL from source
+
+Install the dependencies:
+
+```sh
 sudo apt install llvm clang gnat zlib1g-dev
 ```
 
-Install gnat4.9 packages (required by GHDL):
-```
+Install the gnat-4.9 packages that GHDL requires:
+
+```sh
 wget http://archive.ubuntu.com/ubuntu/pool/universe/g/gnat-4.9/gnat-4.9-base_4.9.3-3ubuntu5_amd64.deb
 wget http://archive.ubuntu.com/ubuntu/pool/universe/g/gnat-4.9/libgnat-4.9_4.9.3-3ubuntu5_amd64.deb
 sudo dpkg -i ./gnat-4.9-base_4.9.3-3ubuntu5_amd64.deb
 sudo dpkg -i ./libgnat-4.9_4.9.3-3ubuntu5_amd64.deb
 ```
 
-Clone GHDL from GitHub
----
-**NOTE**
+> **Note:** GHDL v0.37 does not support LLVM 10. If you build v0.37, install an older LLVM version above. The master branch doesn't have this issue.
 
-v0.37 does not support llvm10, in which case you will need to specify the older version of llvm above. The master branch doesn't have this issue.
-
----
-
-
-```
+```sh
 cd ghdl
 mkdir -p /home/$USER/uwatt/ghdl_build
 mkdir build && cd build
@@ -70,42 +94,35 @@ mkdir build && cd build
 make
 make install
 cd ../../
-```
-
-After building, add ghdl to the path with
-```
 export PATH=$PATH:/home/$USER/uwatt/ghdl_build/bin
 ```
 
-Build Microwatt!
-```
+### 5. Build Microwatt and run MicroPython
+
+```sh
 cd microwatt
 make
-```
-
-Link Micropython image
-```
-ln -s micropython/firmware.bin main_ram.bin
-```
-
-Run Microwatt
-
-It sends all output logs to /dev/null
-```
+ln -s ../micropython/ports/powerpc/build/firmware.bin main_ram.bin
 ./core_tb > /dev/null
 ```
 
-Running bare-metal C code on Microwatt
-```
-cd ~/uwatt/microwatt/hello_world 
+`core_tb` is the simulation test bench. The redirect sends the simulator's log output to `/dev/null`, so only the console output stays on screen.
+
+### 6. Run bare-metal C code
+
+Replace the default Makefile with `Makefile1`. It builds whichever program you pass in `FILE` and links the result as `main_ram.bin`:
+
+```sh
+cd hello_world
 mv -f Makefile1 Makefile
 make
 cd ..
 ./core_tb > /dev/null
 ```
 
-Run joel_test.c which prints sum of square's of 1 to 10 using c.
-```
+Run `joel_test.c`, which prints the sum of squares from 1 to 10:
+
+```sh
 cd hello_world
 make clean
 make FILE=joel_test
@@ -113,8 +130,9 @@ cd ..
 ./core_tb > /dev/null
 ```
 
-To test other functionalities of softcore run other c programs in hello_world folder
-```
+Try the other programs in `hello_world/` the same way, for example:
+
+```sh
 cd hello_world
 make clean
 make FILE=sneha
@@ -122,98 +140,52 @@ cd ..
 ./core_tb > /dev/null
 ```
 
+## Alternative: build the latest upstream versions
 
-## Compile Latest Versions
+To use newer releases instead of the pinned submodules, follow the steps above with these changes:
 
-Create a new directory
-```
-mkdir /home/$USER/uwatt
-cd /home/$USER/uwatt
-```
-Download PowerPC cross-toolchain
+- Use the 2022.08-1 toolchain:
+  ```sh
+  wget https://toolchains.bootlin.com/downloads/releases/toolchains/powerpc64le-power8/tarballs/powerpc64le-power8--glibc--stable-2022.08-1.tar.bz2
+  tar -xvf powerpc64le-power8--glibc--stable-2022.08-1.tar.bz2
+  export PATH=$PATH:/home/$USER/uwatt/powerpc64le-power8--glibc--stable-2022.08-1/bin
+  export CROSS_COMPILE=powerpc64le-linux-
+  ```
+- Clone the repositories directly instead of using the submodules:
+  ```sh
+  git clone https://github.com/micropython/micropython.git
+  git clone https://github.com/ghdl/ghdl.git
+  git clone https://github.com/Joel-Dandin/microwatt.git
+  ```
 
-```
-wget https://toolchains.bootlin.com/downloads/releases/toolchains/powerpc64le-power8/tarballs/powerpc64le-power8--glibc--stable-2022.08-1.tar.bz2
+## Run on an FPGA
 
-tar -xvf powerpc64le-power8--glibc--stable-2022.08-1.tar.bz2
+Build the program you want to run. This also produces a `.hex` file:
 
-export PATH=$PATH:/home/$USER/uwatt/powerpc64le-power8--glibc--stable-2022.08-1/bin
-
-export CROSS_COMPILE=powerpc64le-linux-
-```
-
-Build Micropython
-```
-git clone https://github.com/micropython/micropython.git
-cd micropython/ports/powerpc
-sudo apt install make
-make -j$(nproc)
-cd ../../../
-```
-
-Build GHDL from source
-```
-sudo apt install llvm clang gnat zlib1g-dev
-```
-
-Install gnat4.9 packages (needed by GHDL):
-```
-wget http://archive.ubuntu.com/ubuntu/pool/universe/g/gnat-4.9/gnat-4.9-base_4.9.3-3ubuntu5_amd64.deb
-wget http://archive.ubuntu.com/ubuntu/pool/universe/g/gnat-4.9/libgnat-4.9_4.9.3-3ubuntu5_amd64.deb
-sudo dpkg -i ./gnat-4.9-base_4.9.3-3ubuntu5_amd64.deb
-sudo dpkg -i ./libgnat-4.9_4.9.3-3ubuntu5_amd64.deb
-```
-
-Clone GHDL from GitHub
-```
-git clone https://github.com/ghdl/ghdl.git
-cd ghdl
-mkdir -p /home/$USER/uwatt/ghdl_build
-mkdir build && cd build
-../configure --with-llvm-config --prefix=/home/$USER/uwatt/ghdl_build
-make
-make install
-cd ../../
-```
-
-After building, add ghdl to the path with
-```
-export PATH=$PATH:/home/$USER/uwatt/ghdl_build/bin
-```
-
-Build Microwatt!
-```
-git clone https://github.com/Joel-Dandin/microwatt.git
-cd microwatt
-make
-```
-
-Link Micropython image
-```
-ln -s micropython/firmware.bin main_ram.bin
-```
-
-Run Microwatt!
-```
-./core_tb > /dev/null
-```
-
-# Run code on FPGA
-Create Hex file to run on FPGA
-```
-cd uwatt/microwatt
-ln -s micropython/firmware.bin main_ram.bin
-cd hello_world
+```sh
+cd /home/$USER/uwatt/microwatt/hello_world
 make clean
 make FILE=joel_test
 ```
 
-To flash the hex file to the FPGA use fusesoc
+Synthesize and flash with FuseSoC. Point `--ram_init_file` at the `.hex` image you want to load, such as the MicroPython firmware or your program's `.hex`:
+
+```sh
+fusesoc run --target=nexys_a7 microwatt --ram_init_file=/home/$USER/uwatt/microwatt/hello_world/joel_test.hex
 ```
-fusesoc run --target=nexys_a7 microwatt --ram_init_file=/home/aip/dwatt/microwatt/micropython/firmware.hex
+
+## Project structure
+
+```
+.
+├── .gitmodules
+├── ghdl/           # Submodule: GHDL simulator
+├── micropython/    # Submodule: MicroPython (ports/powerpc)
+├── microwatt/      # Submodule: Microwatt fork with hello_world/ C programs
+├── License.md
+└── README.md
 ```
 
-# Video
-<a href="https://asciinema.org/a/364414" target="_blank"><img src="https://asciinema.org/a/364414.svg" /></a>
+## License
 
-
+Released under the GNU General Public License v3.0. See [License.md](License.md). The submodules keep their own licenses.
